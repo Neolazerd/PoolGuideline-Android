@@ -18,32 +18,24 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # =====================================
-      # 1. DOWNLOAD SOURCE CODE
-      # =====================================
+      # 1. Download repository
       - name: Checkout Source
         uses: actions/checkout@v4
 
-      # =====================================
-      # 2. SETUP JAVA 17
-      # =====================================
+      # 2. Setup Java
       - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # =====================================
-      # 3. SETUP ANDROID SDK
-      # =====================================
+      # 3. Setup Android SDK
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
 
-      # =====================================
-      # 4. INSTALL ANDROID DEPENDENCIES
-      # =====================================
+      # 4. Install dependencies
       - name: Install Android Dependencies
         run: |
           sdkmanager --install \
@@ -52,30 +44,51 @@ jobs:
             "ndk;22.1.7171670" \
             "cmake;3.22.1"
 
-      # =====================================
-      # 5. FIND GRADLE WRAPPER
-      # =====================================
+      # 5. Extract source ZIP
+      - name: Extract PoolPredictor Source
+        shell: bash
+        run: |
+          ZIP_FILE="./PoolPredictor-line-stability-final.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: Source ZIP tidak ditemukan!"
+            echo "File ZIP yang tersedia:"
+            find . -maxdepth 3 -type f -iname "*.zip"
+            exit 1
+          fi
+
+          echo "Extracting source..."
+
+          EXTRACT_DIR="$RUNNER_TEMP/poolpredictor-source"
+
+          mkdir -p "$EXTRACT_DIR"
+
+          unzip -q "$ZIP_FILE" -d "$EXTRACT_DIR"
+
+          echo "Extraction completed."
+
+          find "$EXTRACT_DIR" -maxdepth 3 -type f | head -100
+
+      # 6. Locate Gradle project
       - name: Locate Android Project
         shell: bash
         run: |
-          echo "Searching for gradlew..."
+          EXTRACT_DIR="$RUNNER_TEMP/poolpredictor-source"
 
-          WRAPPER=$(find . \
+          WRAPPER=$(find "$EXTRACT_DIR" \
             -type f \
             -name gradlew \
-            -not -path '*/.git/*' \
             -print -quit)
 
           if [ -z "$WRAPPER" ]; then
-            echo "ERROR: gradlew not found!"
-            echo "Repository structure:"
-            find . -maxdepth 5 -type f | sort | head -200
+            echo "ERROR: gradlew tidak ditemukan!"
+            find "$EXTRACT_DIR" -maxdepth 5 -type f
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$WRAPPER")
 
-          echo "Found project: $PROJECT_DIR"
+          echo "Project found: $PROJECT_DIR"
 
           if [ ! -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
             echo "ERROR: gradle-wrapper.jar missing!"
@@ -93,49 +106,58 @@ jobs:
             exit 1
           fi
 
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && \
+             [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "ERROR: app/build.gradle missing!"
+            exit 1
+          fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      # =====================================
-      # 6. BUILD APK
-      # =====================================
+      # 7. Setup Gradle
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # 8. Build APK
       - name: Build APK
         shell: bash
         run: |
           cd "$PROJECT_DIR"
 
-          echo "Building PoolPredictor..."
-
           chmod +x ./gradlew
+
+          echo "Starting PoolPredictor build..."
 
           ./gradlew \
             --no-daemon \
             --stacktrace \
             assembleDebug
 
-      # =====================================
-      # 7. CHECK APK OUTPUT
-      # =====================================
+      # 9. Verify APK
       - name: Verify APK
         shell: bash
         run: |
-          echo "Checking APK output..."
+          APK_DIR="$PROJECT_DIR/app/build/outputs/apk/debug"
 
-          APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" \
+          if [ ! -d "$APK_DIR" ]; then
+            echo "ERROR: APK output directory missing!"
+            exit 1
+          fi
+
+          APK=$(find "$APK_DIR" \
             -type f \
             -name "*.apk" \
             -print -quit)
 
           if [ -z "$APK" ]; then
-            echo "ERROR: APK was not generated!"
+            echo "ERROR: APK not generated!"
             exit 1
           fi
 
-          echo "APK FOUND: $APK"
+          echo "APK successfully generated:"
           ls -lh "$APK"
 
-      # =====================================
-      # 8. UPLOAD APK
-      # =====================================
+      # 10. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -144,13 +166,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # =====================================
-      # 9. BUILD SUMMARY
-      # =====================================
+      # 11. Build Summary
       - name: Build Summary
         if: success()
         run: |
-          echo "================================"
+          echo "=================================="
           echo "POOLPREDICTOR BUILD SUCCESSFUL"
-          echo "================================"
-          echo "APK successfully generated!"
+          echo "=================================="
+          echo "APK is ready for download."
