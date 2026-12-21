@@ -16,24 +16,25 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Download repository contents
+      # 1. Checkout repository.
+      # The ZIP archive must be committed to the repository root.
       - name: Checkout Source
         uses: actions/checkout@v4
 
-      # 2. Install Java required by Android Gradle Plugin 8.2
+      # 2. Java required by Android Gradle Plugin 8.2.
       - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Configure Android SDK
+      # 3. Android SDK.
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
 
-      # 4. Install SDK, NDK and CMake versions used by this project
+      # 4. Install SDK, NDK and CMake versions used by this source.
       - name: Install Android Dependencies
         shell: bash
         run: |
@@ -43,18 +44,22 @@ jobs:
             "ndk;22.1.7171670" \
             "cmake;3.22.1"
 
-      # 5. Extract the NEW dual-product source archive
-      - name: Extract PoolPredictor Source
+      # 5. Extract the exact ZIP produced for the user.
+      # This archive contains a top-level PoolPredictor-GitHub-Upload folder.
+      - name: Extract PoolPredictor Source ZIP
         shell: bash
         run: |
-          ZIP_FILE="./PoolPredictor-dual-product-foundation.zip"
+          ZIP_FILE="./PoolPredictor-GitHub-Kit-DATA-INCLUDED.zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
-            echo "::error::PoolPredictor-dual-product-foundation.zip was not found in repository root."
+            echo "::error::PoolPredictor-GitHub-Kit-DATA-INCLUDED.zip was not found in repository root."
             echo "ZIP files currently present:"
             find . -maxdepth 3 -type f -iname "*.zip" -print
             exit 1
           fi
+
+          echo "Checking ZIP integrity..."
+          unzip -tq "$ZIP_FILE"
 
           EXTRACT_DIR="$RUNNER_TEMP/poolpredictor-source"
           mkdir -p "$EXTRACT_DIR"
@@ -71,8 +76,8 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Android project located at: $PROJECT_DIR"
 
-      # 6. Validate all Gradle modules and wrapper files
-      - name: Validate Project Structure
+      # 6. Validate project structure and the 20-image dataset.
+      - name: Validate Project and Dataset
         shell: bash
         run: |
           cd "$PROJECT_DIR"
@@ -81,20 +86,46 @@ jobs:
           test -f gradle/wrapper/gradle-wrapper.jar
           test -f gradle/wrapper/gradle-wrapper.properties
           test -f settings.gradle
+          test -f build.gradle
           test -f app/build.gradle
           test -f integration-sdk/build.gradle
           test -f vision-core/build.gradle
           test -f integration-sdk/src/main/cpp/CMakeLists.txt
 
+          test -d tools/vision/dataset/images/train
+          test -d tools/vision/dataset/images/val
+          test -d tools/vision/dataset/labels/train
+          test -d tools/vision/dataset/labels/val
+
+          TRAIN_IMAGES="$(find tools/vision/dataset/images/train -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) | wc -l)"
+          VAL_IMAGES="$(find tools/vision/dataset/images/val -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) | wc -l)"
+          TRAIN_LABELS="$(find tools/vision/dataset/labels/train -maxdepth 1 -type f -name '*.txt' | wc -l)"
+          VAL_LABELS="$(find tools/vision/dataset/labels/val -maxdepth 1 -type f -name '*.txt' | wc -l)"
+
+          echo "Training images: $TRAIN_IMAGES"
+          echo "Validation images: $VAL_IMAGES"
+          echo "Training labels: $TRAIN_LABELS"
+          echo "Validation labels: $VAL_LABELS"
+
+          TOTAL_IMAGES=$((TRAIN_IMAGES + VAL_IMAGES))
+          TOTAL_LABELS=$((TRAIN_LABELS + VAL_LABELS))
+
+          if [ "$TOTAL_IMAGES" -ne 20 ] || [ "$TOTAL_LABELS" -ne 20 ]; then
+            echo "::error::Expected exactly 20 images and 20 label files in the dataset."
+            exit 1
+          fi
+
           chmod +x gradlew
 
-          echo "All required project files are present."
+          python3 tools/vision/verify_yolo_dataset.py
 
-      # 7. Configure Gradle caching
+          echo "Project structure and dataset validation passed."
+
+      # 7. Configure Gradle caching.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      # 8. Build standalone baseline APK and both Android libraries
+      # 8. Build standalone baseline APK and both Android libraries.
       - name: Build APK and AAR Libraries
         shell: bash
         run: |
@@ -107,59 +138,66 @@ jobs:
             :integration-sdk:assembleRelease \
             :vision-core:assembleRelease
 
-      # 9. Collect and verify generated artifacts
+      # 9. Collect and verify generated artifacts.
       - name: Collect Build Outputs
         shell: bash
         run: |
-          mkdir -p artifacts/standalone
-          mkdir -p artifacts/sdk
+          mkdir -p "$RUNNER_TEMP/artifacts/standalone"
+          mkdir -p "$RUNNER_TEMP/artifacts/sdk"
 
-          find "$PROJECT_DIR/app/build/outputs/apk/debug" \
-            -type f -name "*.apk" \
-            -exec cp {} artifacts/standalone/ \;
+          APK_DIR="$PROJECT_DIR/app/build/outputs/apk/debug"
+          SDK_DIR="$PROJECT_DIR/integration-sdk/build/outputs/aar"
+          VISION_DIR="$PROJECT_DIR/vision-core/build/outputs/aar"
 
-          find "$PROJECT_DIR/integration-sdk/build/outputs/aar" \
-            -type f -name "*.aar" \
-            -exec cp {} artifacts/sdk/ \;
+          test -d "$APK_DIR"
+          test -d "$SDK_DIR"
+          test -d "$VISION_DIR"
 
-          find "$PROJECT_DIR/vision-core/build/outputs/aar" \
-            -type f -name "*.aar" \
-            -exec cp {} artifacts/sdk/ \;
+          find "$APK_DIR" -type f -name "*.apk" \
+            -exec cp {} "$RUNNER_TEMP/artifacts/standalone/" \;
+
+          find "$SDK_DIR" -type f -name "*.aar" \
+            -exec cp {} "$RUNNER_TEMP/artifacts/sdk/" \;
+
+          find "$VISION_DIR" -type f -name "*.aar" \
+            -exec cp {} "$RUNNER_TEMP/artifacts/sdk/" \;
 
           echo "Generated APK files:"
-          ls -lh artifacts/standalone/
+          ls -lh "$RUNNER_TEMP/artifacts/standalone/"
 
           echo "Generated AAR files:"
-          ls -lh artifacts/sdk/
+          ls -lh "$RUNNER_TEMP/artifacts/sdk/"
 
-          test -n "$(find artifacts/standalone -type f -name '*.apk' -print -quit)"
-          test -n "$(find artifacts/sdk -type f -name '*.aar' -print -quit)"
+          test -n "$(find "$RUNNER_TEMP/artifacts/standalone" -type f -name '*.apk' -print -quit)"
+          test -n "$(find "$RUNNER_TEMP/artifacts/sdk" -type f -name '*.aar' -print -quit)"
 
-      # 10. Upload standalone APK
+      # 10. Upload standalone APK.
       - name: Upload Standalone APK
         uses: actions/upload-artifact@v4
         with:
           name: PoolPredictor-Standalone-Baseline-APK
-          path: artifacts/standalone/*.apk
+          path: ${{ runner.temp }}/artifacts/standalone/*.apk
           if-no-files-found: error
           retention-days: 14
 
-      # 11. Upload integration and vision libraries
+      # 11. Upload integration and vision libraries.
       - name: Upload Android SDK AARs
         uses: actions/upload-artifact@v4
         with:
           name: PoolPredictor-Integration-SDK-AARs
-          path: artifacts/sdk/*.aar
+          path: ${{ runner.temp }}/artifacts/sdk/*.aar
           if-no-files-found: error
           retention-days: 14
 
-      # 12. Summary
+      # 12. Build summary.
       - name: Build Summary
         if: success()
+        shell: bash
         run: |
           echo "=========================================="
           echo "POOLPREDICTOR BUILD COMPLETED"
           echo "=========================================="
-          echo "Standalone APK and SDK AAR artifacts uploaded."
-          echo "Note: the APK is the retained legacy baseline."
-          echo "Vision detection model is not included yet."
+          echo "Standalone baseline APK and SDK AAR artifacts uploaded."
+          echo "Dataset: 20 images and 20 YOLO label files validated."
+          echo "Note: the APK is the retained baseline application."
+          echo "The trained pool_detector.tflite model is not included yet."
