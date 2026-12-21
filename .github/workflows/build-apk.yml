@@ -24,35 +24,30 @@ jobs:
         shell: bash
         run: |
           set -e
-          echo "ANDROID_HOME=$ANDROID_HOME"
-
           SDKMANAGER=$(find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager tidak ditemukan"
-            find "$ANDROID_HOME" -maxdepth 4 -type f | head -100
-            exit 1
-          fi
-
-          echo "Ditemukan: $SDKMANAGER"
+          test -n "$SDKMANAGER"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0"
 
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
+      - name: Extract project
+        run: unzip -q PoolGuideline-Android-Ready.zip -d buildsrc
 
-      - name: Extract project ZIP
+      - name: Fix Kotlin duplicate dependency
+        working-directory: buildsrc/PoolGuideline-main
         run: |
-          unzip -q PoolGuideline-Android-Ready.zip -d buildsrc
+          cat >> app/build.gradle <<'EOF'
+
+          configurations.configureEach {
+              exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
+          }
+          EOF
 
       - name: Build APK
         working-directory: buildsrc/PoolGuideline-main
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon clean assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
