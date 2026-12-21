@@ -1,39 +1,76 @@
 
-name: Build PoolGuideline APK
+name: Build PoolGuideline v4 APK
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Mengambil repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # 2. Menyiapkan Java 17
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      # 3. Mencari Android SDK
       - name: Locate and install Android SDK
         shell: bash
         run: |
           set -e
+
           SDKMANAGER=$(find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)
-          test -n "$SDKMANAGER"
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager tidak ditemukan"
+            exit 1
+          fi
+
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Extract project
-        run: unzip -q PoolGuideline-Android-Ready-v4.zip -d buildsrc
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
 
-      - name: Fix Kotlin duplicate dependency
+      # 4. Mengekstrak source code v4
+      - name: Extract project v4
+        run: |
+          test -f PoolGuideline-Android-v4.zip
+          unzip -q PoolGuideline-Android-v4.zip -d buildsrc
+
+      # 5. Mengatur identitas versi aplikasi
+      - name: Set application version
+        working-directory: buildsrc/PoolGuideline-main
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          p = Path("app/build.gradle")
+          s = p.read_text()
+
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 4', s)
+          s = re.sub(r'versionName\s+"[^"]+"', 'versionName "4.0"', s)
+
+          p.write_text(s)
+          PY
+
+      # 6. Memperbaiki konflik Kotlin
+      - name: Fix Kotlin dependencies
         working-directory: buildsrc/PoolGuideline-main
         run: |
           cat >> app/build.gradle <<'EOF'
@@ -43,15 +80,22 @@ jobs:
           }
           EOF
 
-      - name: Build APK
+      # 7. Build APK
+      - name: Build Android APK
         working-directory: buildsrc/PoolGuideline-main
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon clean assembleDebug
 
+      # 8. Menyiapkan nama APK
+      - name: Prepare APK
+        run: |
+          cp buildsrc/PoolGuideline-main/app/build/outputs/apk/debug/app-debug.apk PoolGuideline-v4.apk
+
+      # 9. Mengunggah APK sebagai Artifact
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: PoolGuideline-APK
-          path: buildsrc/PoolGuideline-main/app/build/outputs/apk/debug/app-debug.apk
+          name: PoolGuideline-v4-APK
+          path: PoolGuideline-v4.apk
           if-no-files-found: error
