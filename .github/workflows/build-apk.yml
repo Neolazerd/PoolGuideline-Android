@@ -1,5 +1,5 @@
 
-name: Build PoolGuideline v4 APK
+name: Build PoolPredictor APK
 
 on:
   push:
@@ -15,130 +15,39 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-
-      # 1. Checkout repository
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      # 2. Setup Java 17
-      - name: Setup Java
+      - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Locate and install Android SDK
-      - name: Locate and install Android SDK
-        shell: bash
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android dependencies
         run: |
-          set -e
+          yes | sdkmanager --licenses
+          sdkmanager --install \
+            "platforms;android-33" \
+            "build-tools;33.0.2" \
+            "ndk;22.1.7171670" \
+            "cmake;3.22.1"
 
-          SDKMANAGER=$(find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
 
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found"
-            exit 1
-          fi
-
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
-
-      # 4. Extract source code V4
-      - name: Extract project v4
+      - name: Build APK
         run: |
-          set -e
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
 
-          test -f PoolGuideline-Android-Ready-v4.zip
-
-          unzip -q PoolGuideline-Android-Ready-v4.zip -d buildsrc
-
-          test -f buildsrc/PoolGuideline-main/gradlew
-          test -f buildsrc/PoolGuideline-main/app/build.gradle
-
-          echo "Source code V4 berhasil ditemukan"
-
-      # 5. Set application version 4.0
-      - name: Set application version
-        working-directory: buildsrc/PoolGuideline-main
-        run: |
-          python3 - <<'PY'
-          import re
-          from pathlib import Path
-
-          p = Path("app/build.gradle")
-          s = p.read_text()
-
-          s, code_count = re.subn(
-              r'(?m)^(\s*versionCode\s*=?\s*)\d+',
-              r'\g<1>4',
-              s
-          )
-
-          s, name_count = re.subn(
-              r'(?m)^(\s*versionName\s*=?\s*)["\'][^"\']+["\']',
-              r'\g<1>"4.0"',
-              s
-          )
-
-          if code_count == 0 or name_count == 0:
-              raise SystemExit("Gagal mengatur versionCode/versionName")
-
-          p.write_text(s)
-
-          print("Version Code: 4")
-          print("Version Name: 4.0")
-          PY
-
-      # 6. Fix Kotlin duplicate dependency
-      - name: Fix Kotlin dependencies
-        working-directory: buildsrc/PoolGuideline-main
-        run: |
-          cat >> app/build.gradle <<'EOF'
-
-          configurations.configureEach {
-              exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
-          }
-
-          EOF
-
-      # 7. Build APK
-      - name: Build Android APK
-        working-directory: buildsrc/PoolGuideline-main
-        run: |
-          chmod +x gradlew
-
-          ./gradlew \
-            --no-daemon \
-            clean \
-            assembleDebug
-
-      # 8. Verify APK
-      - name: Verify APK
-        run: |
-          APK="buildsrc/PoolGuideline-main/app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -f "$APK" ]; then
-            echo "APK tidak ditemukan!"
-            exit 1
-          fi
-
-          ls -lh "$APK"
-
-      # 9. Prepare APK
-      - name: Prepare APK
-        run: |
-          cp buildsrc/PoolGuideline-main/app/build/outputs/apk/debug/app-debug.apk PoolGuideline-v4.apk
-
-      # 10. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: PoolGuideline-v4-APK
-          path: PoolGuideline-v4.apk
+          name: PoolPredictor-debug-APK
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 14
