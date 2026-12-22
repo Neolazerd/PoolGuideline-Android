@@ -360,7 +360,23 @@ class SimulatorActivity : Activity() {
             addView(rowTableW)
             addView(rowTableH)
             addView(rowEditSize)
-            addView(rowTableImage)
+                        addView(rowTableImage)
+
+            addView(Button(this@SimulatorActivity).apply {
+                text = "Auto Snap Cue"
+                textSize = 12f
+                isAllCaps = false
+
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+
+                setOnClickListener {
+                    pool.autoSnapCue()
+                }
+            })
+
             addView(descView)
         }
         val frame = FrameLayout(this).apply {
@@ -1032,6 +1048,48 @@ class PoolView(
         save()
         invalidate()
     }
+    
+fun autoSnapCue(): Boolean {
+    if (shooting || editSize || transparentOverlay) return false
+
+    val bitmap = tableBitmap
+
+    if (bitmap == null) {
+        onStatus("Masukkan gambar meja latihan terlebih dahulu.")
+        return false
+    }
+
+    return try {
+        val detected = BallDetector.detectCue(bitmap)
+
+        if (detected == null) {
+            onStatus("Bola putih tidak terdeteksi secara meyakinkan.")
+            false
+        } else {
+            val logicalX = detected.x * W / bitmap.width
+            val logicalY = detected.y * H / bitmap.height
+
+            cue.x = logicalX.coerceIn(LEFT + R, RIGHT - R)
+            cue.y = logicalY.coerceIn(TOP + R, BOTTOM - R)
+
+            cue.vx = 0f
+            cue.vy = 0f
+            cue.pocketed = false
+
+            save()
+            invalidate()
+
+            onStatus(
+                "Auto Snap berhasil: X=${cue.x.toInt()}, Y=${cue.y.toInt()}"
+            )
+
+            true
+        }
+    } catch (e: Exception) {
+        onStatus("Auto Snap gagal: ${e.message}")
+        false
+    }
+}
 
     fun angleDegrees(): Float {
         var d = Math.toDegrees(angle.toDouble()) % 360.0
