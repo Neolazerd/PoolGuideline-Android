@@ -954,6 +954,20 @@ class PoolView(
     private var targetAtShot: Int? = null
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    fun capturePracticeFrame(): Bitmap? {
+    if (width <= 0 || height <= 0) return null
+
+    val bitmap = Bitmap.createBitmap(
+        width,
+        height,
+        Bitmap.Config.ARGB_8888
+    )
+
+    val canvas = Canvas(bitmap)
+    draw(canvas)
+
+    return bitmap
+}
 
     init {
         restore()
