@@ -13,7 +13,9 @@ permissions:
 
 jobs:
   build:
+    name: Build Overlay APK
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Repository
@@ -29,10 +31,15 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+          cache-disabled: true
 
       - name: Extract Source ZIP
         run: |
-          ZIP=$(find . -type f -iname "LatihanBiliar-v1.2.6*.zip" -print -quit)
+          ZIP=$(find . -type f -iname "LatihanBiliar-v1.2.6*Repack*.zip" -print -quit)
+
+          if [ -z "$ZIP" ]; then
+            ZIP=$(find . -type f -iname "LatihanBiliar-v1.2.6*.zip" -print -quit)
+          fi
 
           if [ -z "$ZIP" ]; then
             echo "ZIP v1.2.6 tidak ditemukan!"
@@ -41,6 +48,7 @@ jobs:
           fi
 
           echo "Using ZIP: $ZIP"
+
           unzip -t "$ZIP"
           mkdir -p buildsrc
           unzip -o "$ZIP" -d buildsrc
@@ -52,18 +60,39 @@ jobs:
             exit 1
           fi
 
-          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project directory: $PROJECT_DIR"
+
+      - name: Check Build Environment
+        run: |
+          java -version
+          gradle --version
+          echo "Android SDK: $ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms"
+          ls "$ANDROID_HOME/build-tools"
 
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          gradle :app:assembleDebug --no-daemon --stacktrace
+
+          gradle :app:assembleDebug \
+            --no-daemon \
+            --refresh-dependencies \
+            --console=plain
 
       - name: Prepare APK
         run: |
           APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" -name "*.apk" -type f -print -quit)
-          test -f "$APK"
+
+          if [ ! -f "$APK" ]; then
+            echo "APK tidak ditemukan!"
+            exit 1
+          fi
+
           cp "$APK" LatihanBiliar-v1.2.6-Overlay.apk
+
+          ls -lh LatihanBiliar-v1.2.6-Overlay.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -71,3 +100,4 @@ jobs:
           name: LatihanBiliar-v1.2.6-Overlay-APK
           path: LatihanBiliar-v1.2.6-Overlay.apk
           if-no-files-found: error
+          retention-days: 30
