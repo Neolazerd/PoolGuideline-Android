@@ -1,5 +1,4 @@
 
-<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -17,16 +16,18 @@
         android:theme="@style/Theme.OverlayPanel">
 
         <service
-            android:name=".OverlayService"
+            android:name="com.ikhsan.overlaypanel.OverlayService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
+
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-controlled floating billiards practice simulator" />
+
         </service>
 
         <service
-            android:name=".ScreenCaptureService"
+            android:name="com.ikhsan.overlaypanel.ScreenCaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
@@ -35,11 +36,14 @@
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true">
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
         </activity>
 
     </application>
+
 </manifest>
