@@ -15,7 +15,7 @@ jobs:
       - name: Extract ZIP if needed
         run: |
           if [ ! -f settings.gradle ]; then
-            unzip -o LatihanBiliar-v1.1.9-Overlay-source.zip -d buildsrc
+            unzip -o LatihanBiliar-v1.2.1-Overlay-source.zip -d buildsrc
             SETTINGS=$(find "$PWD/buildsrc" -name settings.gradle -print -quit)
             test -n "$SETTINGS"
             echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
@@ -27,9 +27,9 @@ jobs:
           cd "$PROJECT_DIR"
           gradle :app:assembleDebug --no-daemon --stacktrace
       - name: Prepare APK
-        run: cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" LatihanBiliar-v1.1.9-Overlay.apk
+        run: cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" LatihanBiliar-v1.2.1-Overlay.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: LatihanBiliar-v1.1.9-Overlay
-          path: LatihanBiliar-v1.1.9-Overlay.apk
+          name: LatihanBiliar-v1.2.1-Overlay
+          path: LatihanBiliar-v1.2.1-Overlay.apk
           if-no-files-found: error
