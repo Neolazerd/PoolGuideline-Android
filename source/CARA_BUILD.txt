@@ -1,0 +1,86 @@
+OVERLAY PANEL -- CARA BUILD & PAKAI
+====================================
+
+Proyek Android (Kotlin) panel melayang untuk aplikasi sendiri:
+bubble yang bisa diseret + panel dengan tab Fitur / Pengaturan / Log,
+toggle, slider, warna aksen, opasitas, posisi diingat.
+
+Catatan jujur: file APK belum jadi -- proyek ini harus di-compile
+dulu. Di mesin pembuatnya tidak ada Android SDK, jadi build-nya
+dilakukan di Android Studio (PC/laptop). Desain panelnya sudah
+ditampilkan sebagai pratinjau interaktif di chat.
+
+1) BUILD DI ANDROID STUDIO
+---------------------------
+- Install Android Studio (gratis, developer.android.com/studio).
+- Buka folder overlay_panel ini: File > Open > pilih foldernya.
+- Tunggu Gradle sync selesai (pertama kali butuh internet untuk
+  mengunduh plugin + library; Android Studio juga akan menawarkan
+  membuat gradle wrapper -- terima saja).
+- Sambungkan HP (aktifkan USB debugging) atau buat emulator.
+- Klik Run (segitiga hijau) untuk install langsung ke HP, ATAU
+  Build > Build App Bundle(s) / APK(s) > Build APK(s) untuk
+  mendapatkan file APK debug di app/build/outputs/apk/debug/.
+
+2) PAKAI DI HP
+--------------
+- Buka aplikasi "Overlay Panel".
+- Ketuk "Izinkan Overlay" -> aktifkan izin "Tampil di atas
+  aplikasi lain" untuk aplikasi ini -> kembali.
+- Ketuk "Mulai Panel". Bubble lingkaran muncul melayang.
+- Ketuk bubble = buka panel. Seret bubble/header panel = pindah.
+- Tombol "-" di panel = perkecil ke bubble. "x" = hentikan panel.
+- Tab Fitur: contoh toggle/slider/tombol.
+  Tab Pengaturan: opasitas, warna aksen, snap ke tepi, ingat posisi.
+  Tab Log: catatan semua perubahan.
+- Tombol "Buka Simulator Biliar" di layar utama membuka simulator
+  latihan: garis bidik, bola hantu, arah bola target (cyan),
+  defleksi cue ball (kuning). Semua garis bisa pantul di bantalan
+  (cue ball maks 6x, bola target & defleksi maks 4x), termasuk
+  prediksi bank shot. Tombol "Pantul: Nx" mengganti jatah pantul
+  cue ball 3/6/9/12x. Mode Bidik = seret untuk mengarahkan;
+  mode Atur Bola = seret bola. Atur Power lalu Tembak. Tombol
+  "Garis Saja" menyembunyikan meja dan bola, tinggal garisnya.
+  Simulator ini mandiri, tidak terhubung ke game apa pun.
+
+  Simulator v1.1 (pengembangan):
+  - Spin/English: slider English (kiri/kanan -100..100) mengubah
+    sudut pantul cue ball di bantalan; slider Spin (Draw -100 ..
+    Stun 0 .. Follow +100) mengubah defleksi cue ball setelah
+    tabrakan. Garis prediksi kuning ikut berubah, jadi yang
+    digambar sama dengan yang dijalankan bola. Titik merah di
+    cue ball = titik pukul spin. Tombol "Spin 0" mereset.
+  - Layout: tombol Layout berganti Latihan (5 bola) -> 9-Ball
+    (diamond, 9 di tengah) -> 8-Ball (segitiga 15 bola, 8 di
+    tengah). Layout terakhir diingat.
+  - Mode Tantangan: tombol Tantangan ON. Bola target = nomor
+    terendah yang tersisa (ditandai lingkaran TARGET). Skor:
+    target 100 + bonus streak 25x, bola lain 25, scratch -50.
+    Skor terbaik tersimpan. Reset/ganti layout mengulang skor.
+  - Bidik halus: tombol -1/-0,1/+0,1/+1 derajat untuk presisi.
+  - Semua pengaturan simulator (power, pantul, spin, layout,
+    garis, posisi bola) tersimpan otomatis.
+
+3) GANTI JADI FITURMU
+---------------------
+- Daftar item panel: edit buildFiturPage() di
+  app/src/main/java/com/ikhsan/overlaypanel/PanelView.kt
+  (tambah toggleRow()/sliderRow() sesukamu, beri key unik).
+- Logika saat item berubah: tangani di OverlayService.kt pada
+  onToggle(key, value) / onSlider(key, value) / onAction().
+- Nama aplikasi: app/src/main/res/values/strings.xml (app_name).
+- Warna & palet: Ui.kt. Package name: com.ikhsan.overlaypanel
+  (ganti di app/build.gradle + folder java bila mau).
+
+4) STRUKTUR
+-----------
+- MainActivity.kt    : layar izin + mulai/hentikan panel
+- SimulatorActivity.kt: simulator biliar latihan (PoolView:
+                       fisika bola + garis prediksi pantulan)
+- LOGIC_GARIS_SIMULATOR.kt: logic garis + pantulan + spin versi mandiri
+- OverlayService.kt  : bubble + panel melayang (WindowManager),
+                       drag, snap ke tepi, notifikasi foreground
+- PanelView.kt       : seluruh UI panel (header, tab, item, log)
+- PanelPrefs.kt      : simpan nilai toggle/slider/posisi/warna
+- PanelLog.kt        : log dalam memori untuk tab Log
+- Ui.kt              : palet warna + helper drawable
