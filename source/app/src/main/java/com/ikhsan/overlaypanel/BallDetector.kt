@@ -10,9 +10,10 @@ import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.min
+import kotlin.math.hypot
 
 /**
- * Deteksi bola putih dari gambar latihan lokal.
+ * Deteksi bola pada gambar latihan lokal.
  */
 object BallDetector {
 
@@ -22,7 +23,26 @@ object BallDetector {
         val radius: Float
     )
 
+    // Deteksi bola putih (fungsi sebelumnya).
     fun detectCue(bitmap: Bitmap): DetectedBall? {
+        return detect(bitmap, null, null, true)
+    }
+
+    // Deteksi bola terdekat dari posisi ketukan.
+    fun detectNearestBall(
+        bitmap: Bitmap,
+        tapX: Float,
+        tapY: Float
+    ): DetectedBall? {
+        return detect(bitmap, tapX, tapY, false)
+    }
+
+    private fun detect(
+        bitmap: Bitmap,
+        tapX: Float?,
+        tapY: Float?,
+        whiteOnly: Boolean
+    ): DetectedBall? {
 
         if (!OpenCVLoader.initLocal()) return null
         if (bitmap.width < 32 || bitmap.height < 32) return null
@@ -34,7 +54,6 @@ object BallDetector {
         val circles = Mat()
 
         try {
-
             Utils.bitmapToMat(bitmap, rgba)
 
             Imgproc.cvtColor(
@@ -43,19 +62,26 @@ object BallDetector {
                 Imgproc.COLOR_RGBA2RGB
             )
 
-            Imgproc.cvtColor(
-                rgb,
-                hsv,
-                Imgproc.COLOR_RGB2HSV
-            )
+            if (whiteOnly) {
+                Imgproc.cvtColor(
+                    rgb,
+                    hsv,
+                    Imgproc.COLOR_RGB2HSV
+                )
 
-            // Seleksi warna putih.
-            Core.inRange(
-                hsv,
-                Scalar(0.0, 0.0, 190.0),
-                Scalar(180.0, 65.0, 255.0),
-                mask
-            )
+                Core.inRange(
+                    hsv,
+                    Scalar(0.0, 0.0, 190.0),
+                    Scalar(180.0, 65.0, 255.0),
+                    mask
+                )
+            } else {
+                Imgproc.cvtColor(
+                    rgb,
+                    mask,
+                    Imgproc.COLOR_RGB2GRAY
+                )
+            }
 
             Imgproc.GaussianBlur(
                 mask,
@@ -83,29 +109,55 @@ object BallDetector {
                 1.2,
                 maxRadius * 2.0,
                 100.0,
-                15.0,
+                if (whiteOnly) 15.0 else 18.0,
                 minRadius,
                 maxRadius
             )
 
             if (circles.empty()) return null
 
-            // Jika ambigu, jangan memilih bola sembarangan.
-            if (circles.cols() != 1) return null
+            if (whiteOnly && circles.cols() != 1) {
+                return null
+            }
 
-            val result = circles.get(0, 0)
-                ?: return null
+            var nearest: DetectedBall? = null
+            var nearestDistance = Float.MAX_VALUE
 
-            if (result.size < 3) return null
+            for (i in 0 until circles.cols()) {
 
-            return DetectedBall(
-                x = result[0].toFloat(),
-                y = result[1].toFloat(),
-                radius = result[2].toFloat()
-            )
+                val result = circles.get(0, i)
+                    ?: continue
+
+                if (result.size < 3) continue
+
+                val ball = DetectedBall(
+                    x = result[0].toFloat(),
+                    y = result[1].toFloat(),
+                    radius = result[2].toFloat()
+                )
+
+                if (tapX == null || tapY == null) {
+                    return ball
+                }
+
+                val distance = hypot(
+                    ball.x - tapX,
+                    ball.y - tapY
+                )
+
+                val snapDistance = ball.radius * 2f
+
+                if (distance <= snapDistance &&
+                    distance < nearestDistance
+                ) {
+                    nearestDistance = distance
+                    nearest = ball
+                }
+            }
+
+            return nearest
 
         } finally {
-
             rgba.release()
             rgb.release()
             hsv.release()
