@@ -1,5 +1,5 @@
 
-name: Build Latihan Biliar v1.2.6 Repack
+name: Build Latihan Biliar v1.2.6 Fixed
 
 on:
   push:
@@ -35,7 +35,7 @@ jobs:
 
       - name: Extract Source ZIP
         run: |
-          ZIP="LatihanBiliar-v1.2.6-Repack.zip"
+          ZIP="LatihanBiliar-v1.2.6-Repack-Fixed.zip"
 
           if [ ! -f "$ZIP" ]; then
             echo "ERROR: File $ZIP tidak ditemukan!"
@@ -44,27 +44,25 @@ jobs:
           fi
 
           echo "Using source: $ZIP"
-
           unzip -t "$ZIP"
+
           mkdir -p buildsrc
           unzip -o "$ZIP" -d buildsrc
 
           SETTINGS=$(find "$PWD/buildsrc" -name settings.gradle -type f -print -quit)
 
           if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle tidak ditemukan!"
+            echo "ERROR: Project Gradle tidak ditemukan!"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project directory: $PROJECT_DIR"
 
       - name: Check Build Environment
         run: |
           java -version
           gradle --version
-          echo "Android SDK: $ANDROID_HOME"
           ls "$ANDROID_HOME/platforms"
           ls "$ANDROID_HOME/build-tools"
 
@@ -74,7 +72,6 @@ jobs:
 
           gradle :app:assembleDebug \
             --no-daemon \
-            --refresh-dependencies \
             --console=plain
 
       - name: Prepare APK
@@ -86,14 +83,12 @@ jobs:
             exit 1
           fi
 
-          cp "$APK" LatihanBiliar-v1.2.6-Repack.apk
-
-          ls -lh LatihanBiliar-v1.2.6-Repack.apk
+          cp "$APK" LatihanBiliar-v1.2.6-Fixed.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LatihanBiliar-v1.2.6-Repack-APK
-          path: LatihanBiliar-v1.2.6-Repack.apk
+          name: LatihanBiliar-v1.2.6-Fixed-APK
+          path: LatihanBiliar-v1.2.6-Fixed.apk
           if-no-files-found: error
           retention-days: 30
