@@ -969,6 +969,45 @@ class PoolView(
     private var bestScore = 0
     private var targetAtShot: Int? = null
 
+    // Double tap khusus gambar latihan lokal, terpisah dari overlay.
+    private var practiceTapTime = 0L
+    private var practiceTapX = 0f
+    private var practiceTapY = 0f
+    private var practiceDownX = 0f
+    private var practiceDownY = 0f
+    private var practiceTapValid = false
+
+    private fun snapPracticeCue(lx: Float, ly: Float) {
+        if (shooting || editSize || transparentOverlay || aimLocked) return
+        val bitmap = tableBitmap ?: return
+        try {
+            val ball = BallDetector.detectNearestBall(
+                bitmap, lx * bitmap.width / W, ly * bitmap.height / H
+            )
+            if (ball == null) {
+                onStatus("Bola tidak terdeteksi. Posisi cue tetap.")
+                return
+            }
+            val x = ball.x * W / bitmap.width
+            val y = ball.y * H / bitmap.height
+            if (x !in (LEFT + R)..(RIGHT - R) ||
+                y !in (TOP + R)..(BOTTOM - R)) {
+                onStatus("Pusat bola di luar batas meja latihan.")
+                return
+            }
+            cue.x = x
+            cue.y = y
+            cue.vx = 0f
+            cue.vy = 0f
+            cue.pocketed = false
+            save()
+            invalidate()
+            onStatus("Precision Snap: X=${x.toInt()}, Y=${y.toInt()}")
+        } catch (e: Exception) {
+            onStatus("Precision Snap gagal: ${e.message}")
+        }
+    }
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     fun capturePracticeFrame(): Bitmap? {
     if (width <= 0 || height <= 0) return null
@@ -1803,6 +1842,10 @@ fun autoSnapCue(): Boolean {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
+        if (editSize) {
+            practiceTapTime = 0L
+            practiceTapValid = false
+        }
         if (editSize && transparentOverlay) {
             removeCallbacks(singleAim); lastCueTap = 0L
             val pw = (parent as? View)?.width?.coerceAtLeast(1) ?: width
@@ -1888,7 +1931,11 @@ fun autoSnapCue(): Boolean {
             }
             return true
         }
-        if (shooting) return true
+        if (shooting || width <= 0 || height <= 0) {
+            practiceTapTime = 0L
+            practiceTapValid = false
+            return true
+        }
         val s = width / W
         val lx = event.x / s
         val ly = event.y / (if (transparentOverlay) height / H else s)
@@ -1944,6 +1991,53 @@ fun autoSnapCue(): Boolean {
             }
             return true
         }
+        // Kenali dua ketukan tanpa mengganggu gesture seret yang lama.
+        if (!transparentOverlay && tableBitmap != null && !aimLocked) {
+            val config = android.view.ViewConfiguration.get(context)
+            val slop = config.scaledTouchSlop.toFloat()
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    practiceDownX = event.x
+                    practiceDownY = event.y
+                    practiceTapValid = true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (hypot(event.x - practiceDownX, event.y - practiceDownY) > slop) {
+                        practiceTapValid = false
+                        practiceTapTime = 0L
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (practiceTapValid &&
+                        hypot(event.x - practiceDownX, event.y - practiceDownY) <= slop) {
+                        val now = event.eventTime
+                        if (practiceTapTime != 0L &&
+                            now - practiceTapTime <= android.view.ViewConfiguration.getDoubleTapTimeout() &&
+                            hypot(event.x - practiceTapX, event.y - practiceTapY) <= config.scaledDoubleTapSlop) {
+                            practiceTapTime = 0L
+                            practiceTapValid = false
+                            dragBall = null
+                            aiming = false
+                            snapPracticeCue(lx, ly)
+                            return true
+                        }
+                        practiceTapTime = now
+                        practiceTapX = event.x
+                        practiceTapY = event.y
+                    } else {
+                        practiceTapTime = 0L
+                    }
+                    practiceTapValid = false
+                }
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                    practiceTapValid = false
+                    practiceTapTime = 0L
+                }
+            }
+        } else {
+            practiceTapTime = 0L
+            practiceTapValid = false
+        }
         // Cue fleksibel: sentuh dekat cue/stik untuk memindah posisi cue,
         // sentuh area lain untuk membidik. Jalan juga saat bidik terkunci.
         fun nearCueOrStick(): Boolean {
@@ -1971,7 +2065,7 @@ fun autoSnapCue(): Boolean {
                     dragBall = (listOf(cue) + balls).firstOrNull {
                         !it.pocketed && hypot(lx - it.x, ly - it.y) < R + 14
                     }
-                    dragBall?.let { it.x = lx; it.y = ly; invalidate() }
+                    if (tableBitmap == null) dragBall?.let { it.x = lx; it.y = ly; invalidate() }
                 } else if (nearCueOrStick()) {
                     dragBall = cue
                     onStatus("Memindah cue: seret ke posisi yang diinginkan.")
