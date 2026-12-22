@@ -1,5 +1,5 @@
 
-name: Build Latihan Biliar v1.2.6
+name: Build Latihan Biliar v1.2.6 Repack
 
 on:
   push:
@@ -35,19 +35,15 @@ jobs:
 
       - name: Extract Source ZIP
         run: |
-          ZIP=$(find . -type f -iname "LatihanBiliar-v1.2.6*Repack*.zip" -print -quit)
+          ZIP="LatihanBiliar-v1.2.6-Repack.zip"
 
-          if [ -z "$ZIP" ]; then
-            ZIP=$(find . -type f -iname "LatihanBiliar-v1.2.6*.zip" -print -quit)
-          fi
-
-          if [ -z "$ZIP" ]; then
-            echo "ZIP v1.2.6 tidak ditemukan!"
+          if [ ! -f "$ZIP" ]; then
+            echo "ERROR: File $ZIP tidak ditemukan!"
             ls -lah
             exit 1
           fi
 
-          echo "Using ZIP: $ZIP"
+          echo "Using source: $ZIP"
 
           unzip -t "$ZIP"
           mkdir -p buildsrc
@@ -56,7 +52,7 @@ jobs:
           SETTINGS=$(find "$PWD/buildsrc" -name settings.gradle -type f -print -quit)
 
           if [ -z "$SETTINGS" ]; then
-            echo "Project Gradle tidak ditemukan!"
+            echo "ERROR: settings.gradle tidak ditemukan!"
             exit 1
           fi
 
@@ -86,18 +82,18 @@ jobs:
           APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" -name "*.apk" -type f -print -quit)
 
           if [ ! -f "$APK" ]; then
-            echo "APK tidak ditemukan!"
+            echo "ERROR: APK tidak ditemukan!"
             exit 1
           fi
 
-          cp "$APK" LatihanBiliar-v1.2.6-Overlay.apk
+          cp "$APK" LatihanBiliar-v1.2.6-Repack.apk
 
-          ls -lh LatihanBiliar-v1.2.6-Overlay.apk
+          ls -lh LatihanBiliar-v1.2.6-Repack.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LatihanBiliar-v1.2.6-Overlay-APK
-          path: LatihanBiliar-v1.2.6-Overlay.apk
+          name: LatihanBiliar-v1.2.6-Repack-APK
+          path: LatihanBiliar-v1.2.6-Repack.apk
           if-no-files-found: error
           retention-days: 30
