@@ -1,0 +1,28 @@
+name: Extract Source ZIP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Extract ZIP
+        run: |
+          mkdir -p source
+          unzip -o LatihanBiliar-v1.2.8-Overlay-source.zip -d source
+
+      - name: Save Extracted Source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add source/
+          git commit -m "Extract Android source" || exit 0
+          git push
