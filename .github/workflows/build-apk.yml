@@ -1,4 +1,5 @@
-name: Build One PoolPredictor APK
+
+name: Build Latihan Biliar Overlay APK
 
 on:
   push:
@@ -12,136 +13,55 @@ permissions:
 
 jobs:
   build:
-    name: Build Single Standalone APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Source
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup JDK 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools
+        uses: android-actions/setup-android@v3
 
-      - name: Install Android Dependencies
-        shell: bash
+      - name: Extract Source ZIP
         run: |
-          sdkmanager --install \
-            "platforms;android-33" \
-            "build-tools;33.0.2" \
-            "ndk;22.1.7171670" \
-            "cmake;3.22.1"
+          mkdir -p buildsrc
+          unzip -o LatihanBiliar-v1.1.8-Overlay-source.zip -d buildsrc
 
-      - name: Extract Updated Standalone Source
-        shell: bash
+      - name: Find Project Directory
         run: |
-          ZIP_FILE=""
-          for candidate in \
-            "./PoolPredictor-Standalone-v2-Manual-Pockets-Clean-Line.zip" \
-            "./PoolPredictor-Standalone-Cue-Pocket-Fix-v1.zip"; do
-            if [ -f "$candidate" ]; then
-              ZIP_FILE="$candidate"
-              break
-            fi
-          done
-
-          if [ -z "$ZIP_FILE" ]; then
-            echo "::error::Updated PoolPredictor source ZIP was not found in repository root."
-            find . -maxdepth 3 -type f -iname "*.zip" -print
+          PROJECT_DIR=$(find "$PWD/buildsrc" -name settings.gradle -type f | head -n 1 | xargs -r dirname)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Android project not found!"
             exit 1
           fi
-
-          echo "Using source archive: $ZIP_FILE"
-          unzip -tq "$ZIP_FILE"
-
-          EXTRACT_DIR="$RUNNER_TEMP/poolpredictor-source"
-          mkdir -p "$EXTRACT_DIR"
-          unzip -q "$ZIP_FILE" -d "$EXTRACT_DIR"
-
-          WRAPPER="$(find "$EXTRACT_DIR" -type f -name gradlew -print -quit)"
-          if [ -z "$WRAPPER" ]; then
-            echo "::error::gradlew was not found in the extracted source."
-            find "$EXTRACT_DIR" -maxdepth 5 -type f -print
-            exit 1
-          fi
-
-          PROJECT_DIR="$(dirname "$WRAPPER")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Project directory: $PROJECT_DIR"
 
-      - name: Validate Source and Dataset
-        shell: bash
-        run: |
-          cd "$PROJECT_DIR"
-          test -f gradlew
-          test -f gradle/wrapper/gradle-wrapper.jar
-          test -f gradle/wrapper/gradle-wrapper.properties
-          test -f settings.gradle
-          test -f app/build.gradle
-          test -f app/src/main/cpp/bridge/NativeBridge.cpp
-          test -f app/src/main/java/com/iwex/poolpredictor/presentation/view/tablePosition/PocketCalibrationOverlayView.kt
-          test -f tools/tests/test_pocket_calibration.cpp
-          chmod +x gradlew
-
-          if [ -f tools/vision/verify_yolo_dataset.py ]; then
-            python3 tools/vision/verify_yolo_dataset.py
-          fi
-
-      - name: Test Pocket Calibration Geometry
-        shell: bash
-        run: |
-          cd "$PROJECT_DIR"
-          g++ -std=c++11 \
-            tools/tests/test_pocket_calibration.cpp \
-            app/src/main/cpp/mod/data/type/Point2D.cpp \
-            app/src/main/cpp/mod/data/table/TableProperties.cpp \
-            -o "$RUNNER_TEMP/test-pocket-calibration"
-          "$RUNNER_TEMP/test-pocket-calibration"
-
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.2'
 
-      - name: Build One Standalone APK
-        shell: bash
+      - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+          gradle assembleDebug --stacktrace --no-daemon
 
-      - name: Verify APK
-        shell: bash
+      - name: Prepare APK
         run: |
-          APK_DIR="$PROJECT_DIR/app/build/outputs/apk/debug"
-          test -d "$APK_DIR"
-          APK="$(find "$APK_DIR" -maxdepth 1 -type f -name "*.apk" -print -quit)"
-          if [ -z "$APK" ]; then
-            echo "::error::Standalone APK was not generated."
-            exit 1
-          fi
-          echo "APK generated: $APK"
-          ls -lh "$APK"
+          APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" -name "*.apk" | head -n 1)
+          test -n "$APK"
+          cp "$APK" LatihanBiliar-v1.1.8-Overlay.apk
 
-      - name: Upload One Standalone APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: PoolPredictor-Standalone-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          name: LatihanBiliar-v1.1.8-Overlay-APK
+          path: LatihanBiliar-v1.1.8-Overlay.apk
           if-no-files-found: error
-          retention-days: 14
-
-      - name: Build Summary
-        if: success()
-        shell: bash
-        run: |
-          echo "=========================================="
-          echo "POOLPREDICTOR SINGLE APK BUILD SUCCESSFUL"
-          echo "=========================================="
-          echo "One standalone APK uploaded."
-          echo "Six-pocket manual calibration and clean cue-only trajectory are included."
-          echo "Automatic visual cue detection is not included: trained TFLite model is still missing."
