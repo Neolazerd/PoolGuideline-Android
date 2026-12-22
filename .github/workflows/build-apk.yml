@@ -1,5 +1,5 @@
 
-name: Build Latihan Biliar Overlay APK
+name: Build Latihan Biliar Overlay
 
 on:
   push:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout Repository
@@ -25,9 +25,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Extract Source ZIP
         run: |
           mkdir -p buildsrc
@@ -35,28 +32,36 @@ jobs:
 
       - name: Find Project Directory
         run: |
-          PROJECT_DIR=$(find "$PWD/buildsrc" -name settings.gradle -type f | head -n 1 | xargs -r dirname)
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "Android project not found!"
+          SETTINGS=$(find "$PWD/buildsrc" -name settings.gradle -type f -print -quit)
+          if [ -z "$SETTINGS" ]; then
+            echo "Project not found"
             exit 1
           fi
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project directory: $PROJECT_DIR"
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
 
-      - name: Setup Gradle
+      - name: Check Android SDK
+        run: |
+          echo "Android SDK: $ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms"
+          ls "$ANDROID_HOME/build-tools"
+          if [ ! -d "$ANDROID_HOME/platforms/android-34" ] || [ ! -d "$ANDROID_HOME/build-tools/34.0.0" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+          fi
+
+      - name: Setup Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.2'
+          gradle-version: '8.7'
 
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          gradle assembleDebug --stacktrace --no-daemon
+          gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Prepare APK
         run: |
-          APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" -name "*.apk" | head -n 1)
-          test -n "$APK"
+          APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" -name "*.apk" -type f -print -quit)
+          test -f "$APK"
           cp "$APK" LatihanBiliar-v1.1.8-Overlay.apk
 
       - name: Upload APK
